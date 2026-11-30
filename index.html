@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Galaxia para ti</title>
+  <meta name="description" content="Galaxia interactiva de frases de cariño 💘">
+  <meta property="og:title" content="Galaxia para ti">
+  <meta property="og:description" content="Una galaxia interactiva con palabras de cariño 💖">
+  <meta property="og:image" content="assets/img/og-cover.png">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+      overflow: hidden
+    }
+
+    #galaxy-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none
+    }
+
+    .pill {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .08);
+      border: 1px solid rgba(255, 255, 255, .18);
+      color: #fff;
+      font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial;
+      white-space: nowrap
+    }
+
+    .contador {
+      position: fixed;
+      left: 10px;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      z-index: 5;
+      font: 600 14px system-ui, sans-serif;
+      color: #2a0020;
+      background: #ff8ae5;
+      padding: 10px 18px;
+      border-radius: 999px;
+      text-decoration: none;
+      box-shadow: 0 0 18px rgba(255, 138, 229, .6)
+    }
+
+    .error {
+      position: fixed;
+      inset: auto 10px 70px 10px;
+      background: #260015;
+      color: #ffd9f7;
+      border: 1px solid #ff8ae5;
+      border-radius: 10px;
+      padding: 10px;
+      font: 12px system-ui;
+      display: none
+    }
+
+    @media (max-width:480px) {
+      .pill {
+        font-size: 11px;
+        max-width: 92vw;
+        overflow: hidden;
+        text-overflow: ellipsis
+      }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+
+<body>
+  <canvas id="galaxy-canvas"></canvas>
+  <div class="pill">Mi querida Melina para ti💖</div>
+  <a class="contador" href="declaracion.html">contador</a>
+  <div id="err" class="error"></div>
+  <audio id="audio" loop>
+    <source src="assets/audio/audio-fondo.mp3" type="audio/mpeg">
+  </audio>
+  <canvas id="fx" style="position:fixed;inset:0;pointer-events:none"></canvas>
+  <script>
+    (function () {
+      const err = document.getElementById("err");
+      function showError(m) { err.textContent = m; err.style.display = "block"; }
+
+      // ===== AUDIO =====
+      const audio = document.getElementById("audio");
+      audio.volume = 1;
+      audio.play().catch(() => { });
+      function activarAudio() { if (audio.paused) audio.play().catch(() => { }); }
+      document.addEventListener("click", activarAudio, { once: true });
+      document.addEventListener("touchstart", activarAudio, { once: true });
+
+      // ===== WEBGL CHECK =====
+      try {
+        const t = document.createElement("canvas").getContext("webgl") || document.createElement("canvas").getContext("experimental-webgl");
+        if (!t) throw new Error();
+      } catch (e) { showError("WebGL parece desactivado. Prueba con Chrome/Edge/Firefox."); return; }
+
+      try {
+        // ¿celular? -> menos carga para que no se trabe
+        const MOBILE = Math.min(innerWidth, innerHeight) < 768;
+        const PR = Math.min(MOBILE ? 1.5 : 2, devicePixelRatio || 1);
+
+        const canvas = document.getElementById("galaxy-canvas");
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, alpha: false });
+        renderer.setPixelRatio(PR);
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 2000);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.dampingFactor = 0.06;
+        controls.minDistance = 10; controls.maxDistance = 220;
+
+        function setCam() {
+          const w = innerWidth, h = innerHeight, m = w < 768 || w < h;
+          camera.aspect = w / h;
+          camera.fov = m ? 90 : 75;
+          camera.position.set(0, m ? 26 : 22, m ? 110 : 75);
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+        setCam();
+        addEventListener("resize", () => {
+          renderer.setSize(innerWidth, innerHeight);
+          camera.aspect = innerWidth / innerHeight;
+          camera.updateProjectionMatrix();
+        });
+
+        // Fondo de estrellas
+        function makeStarTexture(size, count) {
+          const c = document.createElement("canvas"); c.width = c.height = size;
+          const g = c.getContext("2d"), r = size / 2;
+          const bg = g.createRadialGradient(r, r, r * .2, r, r, r);
+          bg.addColorStop(0, "#050010"); bg.addColorStop(1, "#000");
+          g.fillStyle = bg; g.fillRect(0, 0, size, size);
+          for (let i = 0; i < count; i++) {
+            const x = Math.random() * size, y = Math.random() * size, b = Math.random() * .7 + .3;
+            const gl = g.createRadialGradient(x, y, 0, x, y, Math.random() * 2.2 + 1.6);
+            gl.addColorStop(0, "rgba(255,255,255," + .65 * b + ")");
+            gl.addColorStop(1, Math.random() < .25 ? "rgba(255,180,240," + .12 * b + ")" : "rgba(180,190,255," + .12 * b + ")");
+            g.fillStyle = gl; g.beginPath(); g.arc(x, y, Math.random() * 1.2 + .6, 0, Math.PI * 2); g.fill();
+          }
+          return new THREE.CanvasTexture(c);
+        }
+        const starTex = makeStarTexture(MOBILE ? 512 : 1024, MOBILE ? 900 : 2600);
+        starTex.wrapS = starTex.wrapT = THREE.RepeatWrapping;
+        scene.add(new THREE.Mesh(
+          new THREE.SphereGeometry(600, 32, 32),
+          new THREE.MeshBasicMaterial({ map: starTex, side: THREE.BackSide })
+        ));
+
+        // Galaxia con frases
+        const galaxy = new THREE.Group(); scene.add(galaxy);
+        const phrases = [
+          "Pinchecha ✨", "Hermosa 💛", "Mi Bebe", "Mi Cielito 😊", "Hermosota ✨", "Mi Infinita ♾️",
+          "Mi Todo", "Me Encantas 🥰", "Perla 💫", "Te quiero monton🥰", "Mi Canción Favorita 🎶",
+          "Unica 😊", "Mi Luz 🌠", "Mi Niña", "Mi Tesoro💛", "Mi Paz", "Mi Eterna❤️",
+          "Mi Pensamiento Favorito🤭", "Mi Bombom❤️", "Mi Diosa🤭"
+        ];
+        const phraseCount = MOBILE ? 100 : 180;
+        const arms = 5, radius = 82, maxH = 22;
+
+        function makeTextTexture(text) {
+          const c = document.createElement("canvas"); c.width = 1024; c.height = 128;
+          const g = c.getContext("2d");
+          g.font = "800 48px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial";
+          g.textAlign = "center"; g.textBaseline = "middle";
+          g.shadowColor = "rgba(210,140,255,.95)"; g.shadowBlur = 24;
+          g.fillStyle = "rgba(255,240,255,.98)";
+          g.fillText(text, 512, 64);
+          return new THREE.CanvasTexture(c);
+        }
+        // UNA textura por frase (antes eran 180) -> mucho menos memoria
+        const texCache = {};
+        const matCache = {};
+        for (let i = 0; i < phraseCount; i++) {
+          const text = phrases[i % phrases.length];
+          if (!matCache[text]) {
+            texCache[text] = makeTextTexture(text);
+            matCache[text] = new THREE.SpriteMaterial({ map: texCache[text], transparent: true, depthWrite: false });
+          }
+          const spr = new THREE.Sprite(matCache[text]);
+          const perArm = phraseCount / arms;
+          const ang = (i % perArm) * ((Math.PI * 2) / perArm);
+          const armAng = Math.floor(i / perArm) * ((Math.PI * 2) / arms);
+          const dist = Math.pow(i / phraseCount, .72) * radius;
+          const thick = Math.pow(1 - dist / radius, 2);
+          spr.position.set(Math.cos(ang + armAng) * dist, (Math.random() - .5) * maxH * thick * .9, Math.sin(ang + armAng) * dist);
+          spr.scale.set(20, 2.6, 1);
+          galaxy.add(spr);
+        }
+
+        // Estrellas
+        const starCount = MOBILE ? 3500 : 8000;
+        const geom = new THREE.BufferGeometry(), pos = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+          const a = Math.random() * Math.PI * 2, d = Math.random() * radius * 1.15;
+          pos[i * 3] = Math.cos(a) * d;
+          pos[i * 3 + 1] = (Math.random() - .5) * 36 * Math.pow(1 - Math.min(d, radius) / radius, 1.5);
+          pos[i * 3 + 2] = Math.sin(a) * d;
+        }
+        geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        galaxy.add(new THREE.Points(geom, new THREE.PointsMaterial({ color: 0xffffff, size: .28, transparent: true, opacity: .65, blending: THREE.AdditiveBlending })));
+
+        // Agujero negro
+        const coreR = 12;
+        const cc = document.createElement("canvas"); cc.width = cc.height = 256;
+        const cg = cc.getContext("2d");
+        const grd = cg.createRadialGradient(128, 128, 10, 128, 128, 128);
+        grd.addColorStop(0, "#140018"); grd.addColorStop(.6, "#090012"); grd.addColorStop(1, "#000");
+        cg.fillStyle = grd; cg.arc(128, 128, 128, 0, Math.PI * 2); cg.fill();
+        const core = new THREE.Mesh(new THREE.SphereGeometry(coreR, 32, 32), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cc) }));
+        scene.add(core);
+
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(coreR * 1.05, coreR * 1.18, 96),
+          new THREE.MeshBasicMaterial({ color: 0xeaaeff, transparent: true, opacity: .95, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2; scene.add(ring);
+
+        function makeHalo(size) {
+          const c = document.createElement("canvas"); c.width = c.height = size;
+          const g = c.getContext("2d"), r = size / 2;
+          const gr = g.createRadialGradient(r, r, r * .45, r, r, r);
+          gr.addColorStop(0, "rgba(255,200,240,.45)"); gr.addColorStop(.35, "rgba(220,180,255,.35)");
+          gr.addColorStop(.7, "rgba(160,200,255,.28)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+          g.fillStyle = gr; g.fillRect(0, 0, size, size);
+          return new THREE.CanvasTexture(c);
+        }
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(320, 320),
+          new THREE.MeshBasicMaterial({ map: makeHalo(MOBILE ? 512 : 1024), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .9 }));
+        halo.rotation.x = -Math.PI / 2; scene.add(halo);
+
+        let tw = 0;
+        (function animate() {
+          requestAnimationFrame(animate);
+          const t = performance.now() * .001;
+          tw = (tw + .0003) % 1; starTex.offset.set(tw, 0);
+          galaxy.rotation.y = t * .05; core.rotation.y = t * .12;
+          ring.rotation.z = t * .18; halo.rotation.z = t * .02;
+          controls.update(); renderer.render(scene, camera);
+        })();
+
+        // ===== CORAZONES (doble toque) =====
+        const fx = document.getElementById("fx"), ctx = fx.getContext("2d");
+        function resizeFx() {
+          fx.width = Math.floor(innerWidth * PR); fx.height = Math.floor(innerHeight * PR);
+          fx.style.width = innerWidth + "px"; fx.style.height = innerHeight + "px";
+        }
+        addEventListener("resize", resizeFx); resizeFx();
+        const hearts = [];
+        function spawn(x, y, n) {
+          x *= PR; y *= PR;
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            hearts.push({ x, y, vx: Math.cos(a) * (.6 + Math.random() * .8), vy: -(.8 + Math.random() * 1.2), life: 1, size: (10 + Math.random() * 16) * PR / 1.5 });
+          }
+        }
+        function drawHeart(x, y, s) {
+          ctx.save(); ctx.translate(x, y); ctx.beginPath();
+          ctx.moveTo(0, -.25 * s);
+          ctx.bezierCurveTo(.5 * s, -.9 * s, 1.4 * s, -.1 * s, 0, .9 * s);
+          ctx.bezierCurveTo(-1.4 * s, -.1 * s, -.5 * s, -.9 * s, 0, -.25 * s);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
+          g.addColorStop(0, "rgba(255,190,220,.95)"); g.addColorStop(1, "rgba(255,90,160,0)");
+          ctx.fillStyle = g; ctx.fill(); ctx.restore();
+        }
+        let last = 0;
+        addEventListener("click", e => { const n = performance.now(); if (n - last < 320) spawn(e.clientX, e.clientY, 20); last = n; }, { passive: true });
+        addEventListener("touchend", e => {
+          const n = performance.now(), t = e.changedTouches && e.changedTouches[0];
+          if (n - last < 320 && t) spawn(t.clientX, t.clientY, 20); last = n;
+        }, { passive: true });
+        (function loop() {
+          ctx.clearRect(0, 0, fx.width, fx.height);
+          for (let i = hearts.length - 1; i >= 0; i--) {
+            const h = hearts[i]; h.x += h.vx; h.y += h.vy; h.vy -= .02; h.life -= .015;
+            ctx.globalAlpha = Math.max(0, h.life); drawHeart(h.x, h.y, h.size); ctx.globalAlpha = 1;
+            if (h.life <= 0) hearts.splice(i, 1);
+          }
+          requestAnimationFrame(loop);
+        })();
+      } catch (e) { showError("Error cargando la galaxia: " + e.message); console.error(e); }
+    })();
+  </script>
+</body>
+
+</html>
