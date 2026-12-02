@@ -385,7 +385,7 @@
             $("endTitle").textContent = END_TITLE;
             $("endText").textContent = END_TEXT;
             const days = d => Math.max(0, Math.floor((Date.now() - d) / 864e5));
-            $("dates").textContent = "Nos conocimos el 13/08/2026 a las 18:00 y empezamos a hablar el 23/09/2026. Ya van " + days(MET) + " días desde que te vi y " + days(TALK) + " desde nuestra primera charla.";
+            $("dates").textContent = "Nos conocimos el 14/08/2026 a las 18:00 y empezamos a hablar el 23/09/2026. Ya van " + days(MET) + " días desde que te vi y " + days(TALK) + " desde nuestra primera charla.";
             setTimeout(() => { $("stage").classList.add("hide"); $("end").classList.remove("hide"); burst(); setTimeout(burst, 900); }, 1800);
         }
         $("yes").onclick = () => { $("ans").textContent = YES_TEXT; burst(); setTimeout(burst, 600); setTimeout(burst, 1200); };
